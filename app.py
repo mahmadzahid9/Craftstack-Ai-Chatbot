@@ -2,6 +2,9 @@ from tools import get_gold_price
 from search import web_search
 from flask import Flask, render_template, request, jsonify
 from huggingface_hub import InferenceClient
+import os
+from dotenv import load_dotenv
+
 
 LIVE_KEYWORDS = [
     "today",
@@ -19,15 +22,30 @@ LIVE_KEYWORDS = [
     "temperature"
 ]
 
+
 app = Flask(__name__)
 
-import os
+
+# ==========================
+# Hugging Face Setup
+# ==========================
+
+load_dotenv(override=True)
 
 HF_TOKEN = os.getenv("HF_TOKEN")
 
+if not HF_TOKEN:
+    raise ValueError("HF_TOKEN not found in .env file")
+
+print("TOKEN LENGTH:", len(HF_TOKEN))
+print("TOKEN END:", HF_TOKEN[-10:])
+print("HF_TOKEN:", HF_TOKEN[:10])
+
+
 client = InferenceClient(
-    api_key=HF_TOKEN
+    token=HF_TOKEN
 )
+
 
 @app.route("/")
 def home():
@@ -44,17 +62,11 @@ def chat():
 
         print(f"\nUser: {message}")
 
-        # Default
-        messages = [
-            {
-                "role": "user",
-                "content": message
-            }
-        ]
 
         # ==========================
         # Gold questions -> Gold API
         # ==========================
+
         if "gold" in message.lower():
 
             print("\nFetching Gold API...\n")
@@ -67,10 +79,11 @@ def chat():
             print(live_data)
             print("=" * 80)
 
+
             messages = [
-    {
-        "role": "system",
-        "content": f"""
+                {
+                    "role": "system",
+                    "content": f"""
 You are Qwen AI.
 
 The following contains LIVE gold market data.
@@ -90,16 +103,18 @@ Live Data:
 
 {live_data}
 """
-    },
-    {
-        "role": "user",
-        "content": message
-    }
-]
+                },
+                {
+                    "role": "user",
+                    "content": message
+                }
+            ]
 
-        # =====================================
-        # Other live questions -> DuckDuckGo
-        # =====================================
+
+        # ==========================
+        # Other live questions
+        # ==========================
+
         elif any(keyword in message.lower() for keyword in LIVE_KEYWORDS):
 
             print("\nSearching DuckDuckGo...\n")
@@ -111,6 +126,7 @@ Live Data:
             print("=" * 80)
             print(internet_info)
             print("=" * 80)
+
 
             messages = [
                 {
@@ -141,9 +157,11 @@ Internet Search Results:
                 }
             ]
 
+
         # ==========================
         # Normal conversation
         # ==========================
+
         else:
 
             messages = [
@@ -153,6 +171,9 @@ Internet Search Results:
                 }
             ]
 
+
+        print("Calling Hugging Face...")
+
         completion = client.chat.completions.create(
             model="Qwen/Qwen2.5-7B-Instruct",
             messages=messages,
@@ -160,13 +181,16 @@ Internet Search Results:
             temperature=0.7
         )
 
+
         response = completion.choices[0].message.content
 
         print("\nBot:", response)
 
+
         return jsonify({
             "response": response
         })
+
 
     except Exception as e:
 
@@ -178,4 +202,4 @@ Internet Search Results:
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
